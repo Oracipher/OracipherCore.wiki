@@ -1,68 +1,126 @@
-Welcome to the Oracore wiki!
+# **Welcome to the Oracore Wiki!**
 
-This is an encryption project that strives to ensure information security at the code level.
+Oracore is an encryption project dedicated to ensuring information security at the code level. It provides a high-level, secure C library designed to simplify the implementation of end-to-end encryption.
 
-Provides a high-level, secure C library for implementing end-to-end encryption.
+If you find this project helpful or like it, please consider giving it a Star ⭐!
 
-If this is helpful or you like it, hope you can give me a little star.
+## **Core Features**
 
-1. If you need to use this project, here are the practical workflow instructions you need to follow.
+*   **High-Level Abstraction**: Encapsulates complex cryptographic operations into a simple and easy-to-use API.
+*   **End-to-End Encryption**: Ensures data remains encrypted throughout its entire journey from sender to receiver.
+*   **Secure and Reliable**: Built upon industry-standard, robust cryptographic libraries like `libsodium` and `OpenSSL (v3+)`.
+*   **Clear Workflow**: Provides a well-defined process for encryption and decryption, reducing integration complexity.
 
-`src/main.c` and `cli.c` perfectly demonstrate this process. Here is the logic you need to implement in your own code:
+## **Quick Start: A Practical Workflow Guide**
 
-Phase 1: Initialization (One-time)
+To use Oracore in your project, you need to follow these core steps. The `src/main.c` and `cli.c` files serve as perfect examples of this workflow.
 
-* Each user needs to generate their own master key pair (`hsc_generate_master_key_pair`).
+---
 
-* Each user needs to generate a CSR (`hsc_generate_csr`) using their private key and username.
+### **Phase 1: Initialization (One-Time Setup)**
 
-* Submit the CSR to your CA to obtain a signed certificate (`.pem`).
+Each user must complete the following initialization steps before first use:
 
+1.  **Generate Master Key Pair**: Create a unique public and private key pair for each user.
+    *   `hsc_generate_master_key_pair()`
 
-Phase 2: Sender (Alice) Encrypts Files for Bob
+2.  **Generate Certificate Signing Request (CSR)**: Use your private key and username to generate a CSR.
+    *   `hsc_generate_csr()`
 
-**Generate Session Key**: Create a one-time random key (`hsc_random_bytes`).
+3.  **Obtain a Signed Certificate**: Submit the CSR to your Certificate Authority (CA) to receive a signed certificate in `.pem` format.
 
-**Encrypt Files**: Use this session key to encrypt your data via the **streaming encryption API** (`hsc_crypto_stream_...`) or the **single-time encryption API** (`hsc_aead_encrypt`).
+---
 
-**Verify Recipient**: **[Critical Security Step]** Call `hsc_verify_user_certificate` to verify Bob's certificate using a CA certificate you trust. **If this step fails, the operation must be aborted!** ******Extract Public Key:** Extract Bob's public key from his verified certificate (`hsc_extract_public_key_from_cert`).
+### **Phase 2: Sender (Alice) Encrypts a File**
 
-****Encapsulate Session Key:** Call `hsc_encapsulate_session_key`, inputting Bob's public key and Alice's private key, to encrypt the session key generated in step one.
+When Alice needs to send an encrypted file to Bob, she should perform the following actions:
 
-**Send Packet:** Send the encrypted data and the encapsulated session key together to Bob.
+1.  **Generate a Session Key**: Create a one-time random key for this specific communication session.
+    *   `hsc_random_bytes()`
 
-**Stage Three:** Receiver (Bob) Decrypts the File
+2.  **Encrypt the File**: Use the session key to encrypt your data. You can choose between:
+    *   **Streaming Encryption API**: `hsc_crypto_stream_...` (Ideal for large files or streaming data).
+    *   **One-Shot Encryption API**: `hsc_aead_encrypt` (Suitable for small files or single data blocks).
 
-****Extract Sender's Public Key:** Bob extracts Alice's public key from the received certificate (`hsc_extract_public_key_from_cert`). (Bob can also verify Alice's certificate first, which is best practice.) **Decapsulating the Session Key:** **[Core Decryption Steps]** Call `hsc_decapsulate_session_key`, input Alice's public key and **Bob's own private key**, to decrypt the received "capsulated session key" and recover the original session key.
+3.  **Verify Recipient's Identity**: **[Critical Security Step]** Use a trusted CA certificate to verify Bob's certificate. **If this verification fails, you must abort the operation immediately!**
+    *   `hsc_verify_user_certificate()`
 
-**Decrypting the File:** Use the recovered session key to call the corresponding decryption function (`hsc_crypto_stream_pull` or `hsc_aead_decrypt`) to decrypt the file data.
+4.  **Extract Public Key**: Extract Bob's public key from his verified certificate.
+    *   `hsc_extract_public_key_from_cert()`
 
-**Security Cleanup:** Use `hsc_secure_free` to destroy the session key in memory.
+5.  **Encapsulate the Session Key**: Encrypt the session key (generated in step 1) using Bob's public key and Alice's own private key.
+    *   `hsc_encapsulate_session_key()`
 
-2. Dependencies and Builds
+6.  **Send the Packet**: Send the encrypted file and the encapsulated session key together to Bob.
 
-* **Dependencies:** You need to ensure that the development packages for `libsodium`, `OpenSSL (v3+)`, and `libcurl` are installed on your system or deployment environment.
+---
 
-* **Build:** The `Makefile` has already prepared everything for you.
+### **Phase 3: Receiver (Bob) Decrypts the File**
 
-* `make all`: Compiles the libraries, demo programs, and CLI tools.
+When Bob receives the encrypted packet from Alice, he needs to perform the following steps to decrypt it:
 
-* `make run-tests`: **Required**. This ensures the libraries function correctly in your environment.
+1.  **Extract Sender's Public Key**: Extract Alice's public key from her certificate. As a best practice, Bob should also verify the validity of Alice's certificate at this stage.
+    *   `hsc_extract_public_key_from_cert()`
 
-* **Integration:** In your project, you need to:
+2.  **Decapsulate the Session Key**: **[Core Decryption Step]** Use Alice's public key and **Bob's own private key** to decrypt the received "encapsulated session key" and recover the original session key.
+    *   `hsc_decapsulate_session_key()`
 
-* Include the header file `#include "hsc_kernel.h"`.
+3.  **Decrypt the File**: Use the recovered session key to call the corresponding decryption function.
+    *   `hsc_crypto_stream_pull()` or `hsc_aead_decrypt()`
 
-* Link with `-lhsc_kernel` and the library's dependency `-lsodium -lssl -lcrypto -lcurl`.
+4.  **Secure Cleanup**: After the operation is complete, securely destroy the session key in memory to prevent potential leaks.
+    *   `hsc_secure_free()`
 
-3. API core functions
+## **Dependencies and Build**
 
-Detailed information is available on the project's wiki; please refer to it yourself.
+### **Prerequisites**
 
-4. License
+Before compiling and deploying, please ensure that the development packages for the following libraries are installed on your system:
+*   `libsodium`
+*   `OpenSSL (v3+)`
+*   `libcurl`
 
-You need to understand the **dual-license** model of this project:
+### **Building the Project**
 
-* If your project is open source and you are willing to release it under the **AGPLv3** license, then you can use it for free.
+A `Makefile` is provided for your convenience. You can build the project with simple commands:
 
-* If your project is a **closed-source commercial product**, you **must** contact the author to obtain a commercial license.
+*   **Build All Components**:
+    ```bash
+    make all
+    ```
+    This command compiles the core library, demo programs, and command-line tools.
+
+*   **Run Tests**: **[Required]**
+    ```bash
+    make run-tests
+    ```
+    Running tests is essential to ensure the library functions correctly in your environment.
+
+### **Integration**
+
+When integrating `Oracore` into your own project, please follow these two steps:
+
+1.  **Include the Header File**:
+    ```c
+    #include "hsc_kernel.h"
+    ```
+
+2.  **Link the Libraries**:
+    During the linking phase, you need to link against the `Oracore` core library and its dependencies:
+    ```
+    -lhsc_kernel -lsodium -lssl -lcrypto -lcurl
+    ```
+
+## **API Core Functions**
+
+For detailed information on API usage and function parameters, please refer to the relevant pages of this Wiki (or future documentation links).
+
+## **License**
+
+This project is distributed under a **dual-license** model. Please read the terms carefully before use:
+
+*   **For Open Source Projects (AGPLv3)**:
+    If your project is open source and you are willing to release it under the **AGPLv3** license, you may use Oracore for free.
+
+*   **For Closed-Source Commercial Products**:
+    If your project is a **closed-source commercial product**, you **must** contact the author to obtain a commercial license.
