@@ -1,104 +1,125 @@
-# **Welcome to the Oracore Wiki!**
+# **Welcome to the Oracipher Core Wiki!**
 
-Oracore is an encryption project dedicated to ensuring information security at the code level. It provides a high-level, secure C library designed to simplify the implementation of end-to-end encryption.
+Oracipher Core is a high-security hybrid encryption kernel library written in C11. It is dedicated to ensuring information security at the code level by providing a high-level, secure, and easy-to-use API for implementing end-to-end encryption workflows.
 
-If you find this project helpful or like it, please consider giving it a Star ⭐!
+If you find this project helpful or like its security-first design, please consider giving it a Star ⭐!
 
 ## **Core Features**
 
-*   **High-Level Abstraction**: Encapsulates complex cryptographic operations into a simple and easy-to-use API.
-*   **End-to-End Encryption**: Ensures data remains encrypted throughout its entire journey from sender to receiver.
-*   **Secure and Reliable**: Built upon industry-standard, robust cryptographic libraries like `libsodium` and `OpenSSL (v3+)`.
-*   **Clear Workflow**: Provides a well-defined process for encryption and decryption, reducing integration complexity.
+*   **High-Level Abstraction**: Encapsulates complex cryptographic operations from libraries like Libsodium and OpenSSL into a simple, unified, and easy-to-use API.
+*   **End-to-End Encryption**: Guarantees data confidentiality and integrity from the moment it leaves the sender until it is decrypted by the intended receiver.
+*   **Secure and Reliable**: Built upon industry-leading, robust, and vetted cryptographic libraries: `libsodium`, `OpenSSL (v3.0+)`, and `libcurl`.
+*   **Strict PKI and Certificate Validation**: Implements a mandatory, "fail-closed" certificate verification process, including real-time OCSP revocation checks.
+*   **Decoupled Logging System**: Features a flexible callback-based logging mechanism, giving client applications complete control over log handling.
 
 ## **Quick Start: A Practical Workflow Guide**
 
-To use Oracore in your project, you need to follow these core steps. The `src/main.c` and `cli.c` files serve as perfect examples of this workflow.
+To use Oracipher Core in your project, you must follow a specific workflow. The `src/main.c` (API demo) and `src/cli.c` (command-line tool) files serve as complete, working examples of this process.
 
 ---
 
-### **Phase 1: Initialization (One-Time Setup)**
+### **Phase 0: Library Initialization (Application Lifecycle)**
 
-Each user must complete the following initialization steps before first use:
+These steps are required for any application linking against the library.
 
-1.  **Generate Master Key Pair**: Create a unique public and private key pair for each user.
+1.  **Initialize the Library**: At your application's startup, you **must** call `hsc_init()` to initialize all underlying cryptographic subsystems, including loading the critical security pepper.
+    *   `hsc_init()`
+
+2.  **Set Up Logging (Optional but Recommended)**: Register a callback function to receive detailed log messages from the library.
+    *   `hsc_set_log_callback()`
+
+3.  **Global Cleanup**: Before your application exits, you **must** call `hsc_cleanup()` to securely free all global resources, including the pepper in memory.
+    *   `hsc_cleanup()`
+
+---
+
+### **Phase 1: User Initialization (One-Time Setup)**
+
+Each user of your application must perform these steps once to establish their identity.
+
+1.  **Generate Master Key Pair**: Create a unique Ed25519 public and private key pair for each user.
     *   `hsc_generate_master_key_pair()`
 
-2.  **Generate Certificate Signing Request (CSR)**: Use your private key and username to generate a CSR.
+2.  **Generate Certificate Signing Request (CSR)**: Use the private key and a unique identifier (e.g., username or email) to generate a CSR.
     *   `hsc_generate_csr()`
 
-3.  **Obtain a Signed Certificate**: Submit the CSR to your Certificate Authority (CA) to receive a signed certificate in `.pem` format.
+3.  **Obtain a Signed Certificate**: Submit the CSR to your Certificate Authority (CA) to receive a signed X.509 certificate in `.pem` format. This certificate cryptographically binds the user's identity to their public key.
 
 ---
 
-### **Phase 2: Sender (Alice) Encrypts a File**
+### **Phase 2: Sender (Alice) Encrypts Data**
 
-When Alice needs to send an encrypted file to Bob, she should perform the following actions:
+When Alice wants to send encrypted data to Bob, she performs the following actions:
 
-1.  **Generate a Session Key**: Create a one-time random key for this specific communication session.
+1.  **Generate a Session Key**: Create a cryptographically secure, random, one-time key for this specific session.
     *   `hsc_random_bytes()`
 
-2.  **Encrypt the File**: Use the session key to encrypt your data. You can choose between:
-    *   **Streaming Encryption API**: `hsc_crypto_stream_...` (Ideal for large files or streaming data).
-    *   **One-Shot Encryption API**: `hsc_aead_encrypt` (Suitable for small files or single data blocks).
+2.  **Encrypt the Data**: Use the session key to symmetrically encrypt the plaintext data.
+    *   **Streaming API**: Use the `hsc_crypto_stream_...` functions for large files or streaming data.
+    *   **One-Shot API**: Use `hsc_aead_encrypt` for small, single blocks of data.
 
-3.  **Verify Recipient's Identity**: **[Critical Security Step]** Use a trusted CA certificate to verify Bob's certificate. **If this verification fails, you must abort the operation immediately!**
+3.  **Verify Recipient's Certificate**: **[Critical Security Step]** Use a trusted CA certificate to fully validate Bob's certificate. This step verifies his identity and checks if his certificate has been revoked. **If this verification fails, you must abort the operation immediately.**
     *   `hsc_verify_user_certificate()`
 
-4.  **Extract Public Key**: Extract Bob's public key from his verified certificate.
+4.  **Extract Recipient's Public Key**: Only after successful verification, extract Bob's public key from his certificate.
     *   `hsc_extract_public_key_from_cert()`
 
-5.  **Encapsulate the Session Key**: Encrypt the session key (generated in step 1) using Bob's public key and Alice's own private key.
+5.  **Encapsulate the Session Key**: Asymmetrically encrypt the session key (from Step 1) using Bob's public key and Alice's own private key. This process is also known as a Key Encapsulation Mechanism (KEM).
     *   `hsc_encapsulate_session_key()`
 
-6.  **Send the Packet**: Send the encrypted file and the encapsulated session key together to Bob.
+6.  **Transmit the Packet**: Send the encrypted data and the encapsulated session key together to Bob.
 
 ---
 
-### **Phase 3: Receiver (Bob) Decrypts the File**
+### **Phase 3: Receiver (Bob) Decrypts Data**
 
-When Bob receives the encrypted packet from Alice, he needs to perform the following steps to decrypt it:
+When Bob receives the packet from Alice, he performs these steps:
 
-1.  **Extract Sender's Public Key**: Extract Alice's public key from her certificate. As a best practice, Bob should also verify the validity of Alice's certificate at this stage.
+1.  **Extract Sender's Public Key**: Extract Alice's public key from her certificate. As a best practice, Bob should also verify Alice's certificate at this stage to ensure he is communicating with the real Alice.
     *   `hsc_extract_public_key_from_cert()`
 
-2.  **Decapsulate the Session Key**: **[Core Decryption Step]** Use Alice's public key and **Bob's own private key** to decrypt the received "encapsulated session key" and recover the original session key.
+2.  **Decapsulate the Session Key**: **[Core Decryption Step]** Use Alice's public key and **Bob's own private key** to decrypt the encapsulated session key. This recovers the original one-time session key.
     *   `hsc_decapsulate_session_key()`
 
-3.  **Decrypt the File**: Use the recovered session key to call the corresponding decryption function.
+3.  **Decrypt the Data**: Use the recovered session key to decrypt the main data payload using the corresponding symmetric decryption function.
     *   `hsc_crypto_stream_pull()` or `hsc_aead_decrypt()`
 
-4.  **Secure Cleanup**: After the operation is complete, securely destroy the session key in memory to prevent potential leaks.
+4.  **Secure Cleanup**: Once the decryption is complete and the session key is no longer needed, securely destroy it in memory.
     *   `hsc_secure_free()`
 
 ## **Dependencies and Build**
 
 ### **Prerequisites**
 
-Before compiling and deploying, please ensure that the development packages for the following libraries are installed on your system:
+Before compiling, please ensure the development packages for the following libraries are installed on your system:
 *   `libsodium`
-*   `OpenSSL (v3+)`
+*   `OpenSSL (v3.0 or newer)`
 *   `libcurl`
 
 ### **Building the Project**
 
-A `Makefile` is provided for your convenience. You can build the project with simple commands:
+The project provides both **CMake** (recommended) and a traditional `Makefile`.
 
-*   **Build All Components**:
+*   **Build with CMake (Recommended for cross-platform compatibility)**:
     ```bash
-    make all
+    mkdir build
+    cd build
+    cmake ..
+    cmake --build .
     ```
-    This command compiles the core library, demo programs, and command-line tools.
 
-*   **Run Tests**: **[Required]**
+*   **Build with Make**:
     ```bash
+    # Build all components (library, demo, CLI tool)
+    make all
+
+    # Run the essential test suite
     make run-tests
     ```
-    Running tests is essential to ensure the library functions correctly in your environment.
 
 ### **Integration**
 
-When integrating `Oracore` into your own project, please follow these two steps:
+To integrate `Oracipher Core` into your own project:
 
 1.  **Include the Header File**:
     ```c
@@ -106,21 +127,17 @@ When integrating `Oracore` into your own project, please follow these two steps:
     ```
 
 2.  **Link the Libraries**:
-    During the linking phase, you need to link against the `Oracore` core library and its dependencies:
+    During the linking phase, you must link against the `hsc_kernel` library and its dependencies:
     ```
     -lhsc_kernel -lsodium -lssl -lcrypto -lcurl
     ```
-
-## **API Core Functions**
-
-For detailed information on API usage and function parameters, please refer to the relevant pages of this Wiki (or future documentation links).
 
 ## **License**
 
 This project is distributed under a **dual-license** model. Please read the terms carefully before use:
 
 *   **For Open Source Projects (AGPLv3)**:
-    If your project is open source and you are willing to release it under the **AGPLv3** license, you may use Oracore for free.
+    You may use Oracipher Core for free in any open-source project, provided that your project is also licensed under the **GNU Affero General Public License v3.0 (AGPLv3)**.
 
 *   **For Closed-Source Commercial Products**:
-    If your project is a **closed-source commercial product**, you **must** contact the author to obtain a commercial license.
+    If you intend to use Oracipher Core in a **closed-source commercial product, application, or service**, you **must** contact the author to obtain a commercial license.
